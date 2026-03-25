@@ -1,0 +1,47 @@
+{
+  "name": "claude-pet",
+  "version": "1.0.0",
+  "description": "A virtual pet companion for Claude Code — Kitty graphics pet with real-time metrics bar",
+  "main": "dist/src/index.js",
+  "bin": {
+    "claude-pet": "dist/bin/claude-pet.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "setup": "tsx bin/claude-pet.ts setup",
+    "uninstall": "tsx bin/claude-pet.ts uninstall",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:manual": "bash test-manual.sh"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "pet",
+    "terminal",
+    "kitty-graphics",
+    "statusline"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "@types/pngjs": "^6.0.5",
+    "tsx": "^4.19.0",
+    "typescript": "^6.0.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "dist/",
+    "assets/",
+    "README.md"
+  ]
+}
