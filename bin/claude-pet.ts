@@ -122,7 +122,11 @@ function setup(): void {
   }
 
   // Preserve existing settings, only set/update statusLine
-  settings.statusLine = command;
+  // Claude Code expects statusLine to be an object: { type: "command", command: "..." }
+  settings.statusLine = {
+    type: 'command',
+    command: command,
+  };
 
   writeJsonFile(CLAUDE_SETTINGS_PATH, settings);
   console.log(`  Updated Claude Code settings: ${CLAUDE_SETTINGS_PATH}`);
