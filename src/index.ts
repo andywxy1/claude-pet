@@ -157,9 +157,20 @@ function parseStdinLine(line: string): void {
     }
 
     if (json.context_window) {
+      const rawUsage = json.context_window.current_usage;
+      const usage = rawUsage
+        ? {
+            input_tokens: rawUsage.input_tokens ?? 0,
+            output_tokens: rawUsage.output_tokens ?? 0,
+            // Map Claude Code's field names to our internal names
+            cache_creation_tokens: rawUsage.cache_creation_input_tokens ?? rawUsage.cache_creation_tokens ?? 0,
+            cache_read_tokens: rawUsage.cache_read_input_tokens ?? rawUsage.cache_read_tokens ?? 0,
+          }
+        : inputState.context_window.current_usage;
+
       inputState.context_window = {
-        size: json.context_window.size ?? inputState.context_window.size,
-        current_usage: json.context_window.current_usage ?? inputState.context_window.current_usage,
+        size: json.context_window.context_window_size ?? json.context_window.size ?? inputState.context_window.size,
+        current_usage: usage,
         used_percentage: json.context_window.used_percentage ?? inputState.context_window.used_percentage,
       };
     }
