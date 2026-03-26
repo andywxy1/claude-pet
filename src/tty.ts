@@ -29,13 +29,10 @@ import { execSync } from 'node:child_process';
  * @returns The device path and open file descriptor, or null if unavailable.
  */
 export function discoverTTYDevice(): { path: string; fd: number } | null {
-  // Fast path: try /dev/tty directly
-  try {
-    const fd = fs.openSync('/dev/tty', 'w');
-    return { path: '/dev/tty', fd };
-  } catch {
-    // Expected when spawned by Claude Code (ENXIO)
-  }
+  // SKIP /dev/tty — when Claude Code spawns us, /dev/tty may resolve to
+  // Ink's internal PTY, not the user's actual terminal (Ghostty).
+  // Ink would immediately overwrite any Kitty graphics we render there.
+  // Instead, always walk the process tree to find the real terminal device.
 
   // Walk the process tree
   let pid = process.ppid;

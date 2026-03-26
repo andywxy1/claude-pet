@@ -16,6 +16,15 @@
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
 import * as path from 'node:path';
+import * as os from 'node:os';
+
+// Debug log to file (since stderr may not be visible from Claude Code's statusLine)
+const DEBUG_LOG = path.join(os.homedir(), '.claude', 'plugins', 'claude-pet', 'debug.log');
+function debugLog(msg: string): void {
+  try {
+    fs.appendFileSync(DEBUG_LOG, `[${new Date().toISOString()}] ${msg}\n`);
+  } catch { /* ignore */ }
+}
 import type {
   InputState,
   DerivedState,
@@ -199,9 +208,17 @@ function parseStdinLine(line: string): void {
 
     inputState._updated_at = Date.now();
 
-    // Immediately update derived state and re-render metrics
+    // Immediately update derived state and re-render everything
     updateDerivedState();
+
+    // Evaluate pet state machine
+    const { cols, rows } = getTerminalSize();
+    petState = evaluatePetState(petState, inputState, derivedState, cols, rows);
+
+    // Render metrics bar (stdout) and pet (TTY) immediately
+    // Claude Code invokes statusLine as short-lived processes, so timers may not fire
     outputMetricsBar();
+    renderAnimationFrame();
   } catch {
     // Invalid JSON — skip this line, keep previous state
   }
@@ -282,12 +299,19 @@ function outputMetricsBar(): void {
 // Animation frame (TTY only)
 // ---------------------------------------------------------------------------
 
+let animFrameCount = 0;
 function renderAnimationFrame(): void {
   if (!running || !ttyChannel || !kittyRenderer) return;
 
   try {
     const config = getConfig();
     if (!config.petEnabled) return;
+
+    // Log first few animation frames for debugging
+    if (animFrameCount < 5) {
+      debugLog(`Animation frame ${animFrameCount}, pos=(${petState.position.x},${petState.position.y}), state=${petState.state}, ttyPath=${ttyChannel?.devicePath}, ttyFd=${ttyChannel?.fd}`);
+    }
+    animFrameCount++;
 
     const { cols, rows } = getTerminalSize();
 
@@ -310,23 +334,32 @@ function renderAnimationFrame(): void {
       4, // ~4 rows tall at 64px
     );
 
-    // Load and composite sprite layers
-    const layers = loadSpriteLayers(petState, assetsDir);
-    const keys = selectLayerKeys(petState);
-    const cacheKey = layerCacheKey(keys);
     const col = petState.position.x;
 
-    // Skip render if frame content and position are identical to last render
-    if (cacheKey === lastRenderedFrameKey && petRowOnScreen === lastRenderedRow && col === lastRenderedCol) {
+    // DEBUG: bypass compositor, generate a fresh visible test PNG directly
+    const { PNG: DebugPNG } = require('pngjs');
+    const testPng = new DebugPNG({ width: 32, height: 32 });
+    for (let py = 0; py < 32; py++) {
+      for (let px = 0; px < 32; px++) {
+        const idx = (py * 32 + px) * 4;
+        testPng.data[idx] = 0x8B;     // R - purple
+        testPng.data[idx + 1] = 0x5C; // G
+        testPng.data[idx + 2] = 0xF6; // B
+        testPng.data[idx + 3] = 255;  // A - fully opaque
+      }
+    }
+    const compositedPng = DebugPNG.sync.write(testPng);
+
+    debugLog(`Render: DIRECT TEST PNG, pngSize=${compositedPng?.length ?? 'null'}, row=${petRowOnScreen}, col=${col}`);
+
+    if (!compositedPng || compositedPng.length === 0) {
+      debugLog('ERROR: compositedPng is empty or null');
       return;
     }
-
-    const compositedPng = compositeLayers(layers, cacheKey);
 
     // Render via Kitty graphics
     kittyRenderer.renderFrame(compositedPng, petRowOnScreen, col);
 
-    lastRenderedFrameKey = cacheKey;
     lastRenderedRow = petRowOnScreen;
     lastRenderedCol = col;
   } catch {
@@ -424,22 +457,28 @@ function main(): void {
   petState = defaultPetState(cols, rows);
 
   // Discover TTY for Kitty graphics
+  debugLog('Starting TTY discovery...');
+  debugLog(`PID=${process.pid}, PPID=${process.ppid}`);
   try {
     ttyChannel = openTTYChannel();
     if (ttyChannel) {
       kittyRenderer = new KittyRenderer(ttyChannel);
+      debugLog(`TTY found: ${ttyChannel.devicePath}, fd=${ttyChannel.fd}`);
+    } else {
+      debugLog('TTY discovery returned null');
     }
-  } catch {
-    // TTY unavailable — metrics-only mode
+  } catch (err) {
     ttyChannel = null;
     kittyRenderer = null;
+    debugLog(`TTY discovery error: ${err}`);
   }
 
   const graphicsMode = ttyChannel !== null;
 
   if (!graphicsMode) {
-    // Log to stderr (not stdout) so Claude Code doesn't see it
-    process.stderr.write('[claude-pet] No TTY device found — running in metrics-only mode\n');
+    debugLog('Running in metrics-only mode (no pet)');
+  } else {
+    debugLog('Graphics mode enabled - pet will render');
   }
 
   // Listen for terminal resize

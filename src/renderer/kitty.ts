@@ -72,8 +72,10 @@ export function transmitAndDisplay(
       // i=ID: image identifier
       // p=1: placement ID
       // q=2: quiet mode (suppress responses)
+      // z=1000: high z-index to render ON TOP of text
+      // K=1: persistent placement — survives CSI 2J (Ghostty fork extension)
       // m=1: more chunks follow (omit if this is also the last)
-      params = `a=T,f=100,i=${imageId},p=1,q=2${!isLast ? ',m=1' : ''}`;
+      params = `a=T,f=100,i=${imageId},p=1,q=2,z=1000,K=1${!isLast ? ',m=1' : ''}`;
     } else {
       // Continuation chunk: only the "more" flag
       params = `m=${isLast ? 0 : 1}`;
